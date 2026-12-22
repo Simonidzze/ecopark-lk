@@ -159,6 +159,18 @@ class InvoiceRouteTest(unittest.TestCase):
         with self.Session() as session:
             self.assertEqual(session.scalar(select(Invoice)).amount, Decimal("1881.50"))
 
+    def test_deleted_invoice_can_be_issued_again_with_another_number(self):
+        with patch("ecopark_sync.web.make_session_factory", return_value=self.Session):
+            client = self.client()
+            self.post_invoice(client, number="100")
+            deleted = client.post("/admin/invoices/100/delete")
+            reissued = self.post_invoice(client, number="10")
+
+        self.assertIn("/admin/plots/owner-plot-12", deleted.headers["Location"])
+        self.assertTrue(reissued.headers["Location"].endswith("/admin/invoices/10.pdf"))
+        with self.Session() as session:
+            self.assertEqual([invoice.number for invoice in session.scalars(select(Invoice))], [10])
+
     def test_plot_page_shows_invoice_form_for_legal_entity_plot(self):
         with patch("ecopark_sync.web.make_session_factory", return_value=self.Session):
             page = self.client().get("/admin/plots/owner-plot-12")

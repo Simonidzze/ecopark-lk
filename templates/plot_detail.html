@@ -126,7 +126,13 @@
                   <td>{{ invoice.invoice_date.strftime("%d.%m.%Y") }}</td>
                   <td>{{ invoice.basis }}</td>
                   <td class="num">{{ "%.2f"|format(invoice.amount or 0) }}</td>
-                  <td><a href="{{ url_for('invoice_pdf', number=invoice.number) }}">Скачать PDF</a></td>
+                  <td class="toolbar">
+                    <a href="{{ url_for('invoice_pdf', number=invoice.number) }}">Скачать PDF</a>
+                    <form method="post" action="{{ url_for('invoice_delete', number=invoice.number) }}"
+                      onsubmit="return confirm('Удалить счёт №{{ invoice.number }}? Его можно будет выставить заново.');">
+                      <button class="button secondary" type="submit">Удалить</button>
+                    </form>
+                  </td>
                 </tr>
               {% endfor %}
             </tbody>

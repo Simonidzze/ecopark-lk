@@ -1794,6 +1794,20 @@ def create_app():
 
         return redirect(url_for("invoice_pdf", number=number))
 
+    @app.post("/admin/invoices/<int:number>/delete")
+    def invoice_delete(number):
+        Session = make_session_factory()
+        with Session() as session:
+            ensure_invoice_table(session)
+            invoice = session.get(Invoice, number)
+            if invoice is None:
+                abort(404)
+            owner_plot_id = invoice.owner_plot_id
+            session.delete(invoice)
+            session.commit()
+        flash(f"Счёт №{number} удалён, можно выставить заново", "success")
+        return redirect(url_for("plot_detail", owner_plot_id=owner_plot_id))
+
     @app.get("/admin/invoices/<int:number>.pdf")
     def invoice_pdf(number):
         Session = make_session_factory()
