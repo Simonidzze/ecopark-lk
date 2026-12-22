@@ -113,10 +113,21 @@ async function inspectWhatsAppPage(nextClient) {
   return await nextClient.pupPage.evaluate(() => {
     let socketState = null;
     let probeError = null;
-    try {
-      socketState = window.require("WAWebSocketModel").Socket.state || null;
-    } catch (error) {
-      probeError = String(error?.message || error);
+    // WhatsApp Web moved socket state from WAWebSocketModel to WAWebBackendEventBus.
+    const readers = [
+      () => window.require("WAWebBackendEventBus").BackendEventBus.socketState,
+      () => window.require("WAWebSocketModel").Socket.state,
+    ];
+    for (const read of readers) {
+      try {
+        socketState = read() || null;
+      } catch (error) {
+        probeError = String(error?.message || error);
+      }
+      if (socketState) {
+        probeError = null;
+        break;
+      }
     }
     const hasWWebJS = typeof window.WWebJS !== "undefined";
     const requiredUtils = ["sendMessage", "processMediaData", "getChat"];
@@ -326,7 +337,8 @@ async function startClient() {
           url: location.href,
           waVersion: window.Debug?.VERSION ?? null,
           hasRequire: typeof window.require === "function",
-          socketState: window.require?.("WAWebSocketModel")?.Socket?.state ?? null,
+          socketState: window.require?.("WAWebBackendEventBus")?.BackendEventBus?.socketState ?? null,
+          legacySocketState: window.require?.("WAWebSocketModel")?.Socket?.state ?? null,
         }));
         console.error("WhatsApp page diagnostics", diagnostics);
       } catch (diagError) {
