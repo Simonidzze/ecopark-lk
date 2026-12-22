@@ -102,6 +102,35 @@
 					</Method>
 				</ChildObjects>
 			</URLTemplate>
+			<URLTemplate uuid="cd56ba36-3b09-4e20-8ea9-e7d9573a0d7c">
+				<Properties>
+					<Name>Membership</Name>
+					<Synonym>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Членство владельцев участков</v8:content>
+						</v8:item>
+					</Synonym>
+					<Comment/>
+					<Template>/membership</Template>
+				</Properties>
+				<ChildObjects>
+					<Method uuid="6a7b60eb-dd7f-497b-bac8-f1c6bf3bf7ab">
+						<Properties>
+							<Name>Post</Name>
+							<Synonym>
+								<v8:item>
+									<v8:lang>ru</v8:lang>
+									<v8:content>Установить членство</v8:content>
+								</v8:item>
+							</Synonym>
+							<Comment/>
+							<HTTPMethod>POST</HTTPMethod>
+							<Handler>MembershipPost</Handler>
+						</Properties>
+					</Method>
+				</ChildObjects>
+			</URLTemplate>
 		</ChildObjects>
 	</HTTPService>
 </MetaDataObject>

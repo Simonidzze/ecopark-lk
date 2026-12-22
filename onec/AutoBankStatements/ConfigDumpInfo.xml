@@ -18,10 +18,12 @@
 		<Metadata name="HTTPService.ABSEcoparkSync" id="97380ede-8f32-46a5-a2a9-9df8e2932a8f" configVersion="f734789d32c3d255bb2a22f060ea386010252af9">
 			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Snapshot" id="013f7dc1-aec4-41fb-ba7e-8b1a75e2f726"/>
 			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Receipt" id="18308002-1faa-4f3c-b83e-03a7e2f55a01"/>
+			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Membership" id="cd56ba36-3b09-4e20-8ea9-e7d9573a0d7c"/>
 			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Snapshot.Method.Get" id="20e60f36-7d17-4575-8818-6507fd8a4c47"/>
 			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Health" id="44ef1aa8-f3b8-41eb-81cf-6eb9919c740e"/>
 			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Health.Method.Get" id="a32cfe0b-f051-497b-99cb-510830b158ee"/>
 			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Receipt.Method.Get" id="b327d758-f263-47b2-ac5c-db82b0899112"/>
+			<Metadata name="HTTPService.ABSEcoparkSync.URLTemplate.Membership.Method.Post" id="6a7b60eb-dd7f-497b-bac8-f1c6bf3bf7ab"/>
 		</Metadata>
 		<Metadata name="HTTPService.ABSEcoparkSync.Module" id="97380ede-8f32-46a5-a2a9-9df8e2932a8f.0" configVersion="65d5dd35a21846fb230103e5137d6e3979b88fb8"/>
 		<Metadata name="HTTPService.ABSRegistryImport" id="d6e62b7d-1782-449a-b9ed-e1b1c62f31b1" configVersion="86233ad5f2ee2e8d9a8b176110064c73e17f3c3d">

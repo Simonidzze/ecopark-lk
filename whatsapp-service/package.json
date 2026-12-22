@@ -5,8 +5,7 @@
   "description": "Local WhatsApp Web bridge for Ecopark LK",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
-    "postinstall": "node patch-whatsapp-web.js"
+    "start": "node index.js"
   },
   "dependencies": {
     "qrcode": "1.5.4",
