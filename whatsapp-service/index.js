@@ -285,6 +285,14 @@ async function startClient() {
     scheduleReadyRecovery(nextClient);
     console.log("WhatsApp authenticated");
   });
+  nextClient.on("loading_screen", (percent, message) => {
+    if (client !== nextClient) return;
+    console.log(`WhatsApp loading ${percent}% ${message || ""}`.trim());
+  });
+  nextClient.on("change_state", (waState) => {
+    if (client !== nextClient) return;
+    console.log(`WhatsApp state: ${waState}`);
+  });
   nextClient.on("ready", () => {
     if (client !== nextClient) return;
     markClientReady(nextClient, "library-event");
@@ -313,6 +321,17 @@ async function startClient() {
       state = "error";
       lastError = String(error?.message || error);
       console.error("WhatsApp initialization failed", error);
+      try {
+        const diagnostics = await nextClient.pupPage?.evaluate(() => ({
+          url: location.href,
+          waVersion: window.Debug?.VERSION ?? null,
+          hasRequire: typeof window.require === "function",
+          socketState: window.require?.("WAWebSocketModel")?.Socket?.state ?? null,
+        }));
+        console.error("WhatsApp page diagnostics", diagnostics);
+      } catch (diagError) {
+        console.error("WhatsApp page diagnostics unavailable", diagError?.message || diagError);
+      }
     }
   }
 }
