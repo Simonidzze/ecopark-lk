@@ -10,6 +10,7 @@ const port = Number(process.env.PORT || 3000);
 const token = process.env.WHATSAPP_SERVICE_TOKEN || "";
 const dataPath = process.env.WHATSAPP_SESSION_PATH || "/data/whatsapp";
 const chromiumPath = process.env.PUPPETEER_EXECUTABLE_PATH || "/usr/bin/chromium";
+const authTimeoutMs = Number(process.env.WHATSAPP_AUTH_TIMEOUT_MS || 180000);
 const sessionId = "ecopark";
 const gatewayIp = String(process.env.WHATSAPP_GATEWAY_IP || "").trim();
 const gatewayMode = String(process.env.WHATSAPP_GATEWAY_MODE || "resolver").trim().toLowerCase();
@@ -256,6 +257,7 @@ async function startClient() {
   lastError = null;
   const nextClient = new Client({
     authStrategy: new LocalAuth({ clientId: sessionId, dataPath }),
+    authTimeoutMs,
     puppeteer: {
       executablePath: chromiumPath,
       headless: true,
