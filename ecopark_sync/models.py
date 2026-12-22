@@ -425,6 +425,27 @@ class PretrialClaim(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class Invoice(Base):
+    """Invoice issued to a legal-entity plot owner, one per plot and month."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (
+        UniqueConstraint("owner_plot_id", "period", name="uq_invoices_owner_plot_period"),
+        Index("idx_invoices_owner_plot_id", "owner_plot_id"),
+    )
+
+    number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    owner_plot_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    plot_number: Mapped[str] = mapped_column(String(64), nullable=False)
+    period: Mapped[date] = mapped_column(Date, nullable=False)
+    invoice_date: Mapped[date] = mapped_column(Date, nullable=False)
+    buyer: Mapped[str] = mapped_column(Text, nullable=False)
+    basis: Mapped[str] = mapped_column(String(500), nullable=False)
+    item_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(15, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class WhatsAppMessage(Base):
     __tablename__ = "whatsapp_messages"
     __table_args__ = (

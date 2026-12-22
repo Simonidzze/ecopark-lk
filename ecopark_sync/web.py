@@ -57,6 +57,7 @@ from .models import (
     OwnerPlot,
     Payment,
     Plot,
+    Invoice,
     PretrialClaim,
     SyncRun,
     TelegramBinding,
@@ -71,6 +72,17 @@ from .telegram_links import (
 )
 from .payment_report import XLSX_CONTENT_TYPE, load_payment_status_report, render_payment_status_xlsx
 from .utils import now_utc_naive
+from .invoices import (
+    DEFAULT_ITEM_NAME,
+    default_basis,
+    invoice_buyer_for_plot,
+    invoice_filename,
+    month_start,
+    next_month_start,
+    parse_amount,
+    parse_period,
+    render_invoice_pdf,
+)
 from .whatsapp import (
     DEFAULT_DEBT_REMINDER_TEMPLATE,
     DEFAULT_MESSAGE_TEMPLATE,
@@ -808,6 +820,49 @@ def validate_expense_rule(session, category_id, purpose_contains, exclude_id=Non
     return category
 
 
+def ensure_invoice_table(session):
+    Invoice.__table__.create(session.get_bind(), checkfirst=True)
+
+
+def next_invoice_number(session):
+    return (session.scalar(select(func.max(Invoice.number))) or 0) + 1
+
+
+def monthly_accrual_total(session, owner_plot_id, period):
+    start = datetime.combine(month_start(period), datetime.min.time())
+    end = datetime.combine(next_month_start(period), datetime.min.time())
+    total = session.scalar(
+        select(func.sum(Accrual.amount)).where(
+            Accrual.owner_plot_id == owner_plot_id,
+            Accrual.date >= start,
+            Accrual.date < end,
+        )
+    )
+    return Decimal(total or 0).quantize(Decimal("0.01"))
+
+
+def invoice_defaults_for_plot(session, details):
+    buyer = invoice_buyer_for_plot(details["plot_number"])
+    if buyer is None:
+        return None, []
+    ensure_invoice_table(session)
+    today = datetime.now().date()
+    issued = session.scalars(
+        select(Invoice)
+        .where(Invoice.owner_plot_id == details["id"])
+        .order_by(Invoice.period.desc())
+        .limit(24)
+    ).all()
+    defaults = {
+        "number": next_invoice_number(session),
+        "period": today.strftime("%Y-%m"),
+        "invoice_date": today.isoformat(),
+        "buyer": buyer,
+        "item_name": DEFAULT_ITEM_NAME,
+    }
+    return defaults, issued
+
+
 def create_app():
     require_dependency(Flask, "Flask")
     template_folder = Path(__file__).resolve().parent.parent / "templates"
@@ -1446,6 +1501,8 @@ def create_app():
         issued_claims = []
         claim_defaults = {}
         claim_missing = []
+        invoice_defaults = None
+        issued_invoices = []
 
         try:
             Session = make_session_factory()
@@ -1488,6 +1545,11 @@ def create_app():
                     .order_by(PretrialClaim.number.desc())
                     .limit(20)
                 ).all()
+
+                try:
+                    invoice_defaults, issued_invoices = invoice_defaults_for_plot(session, details)
+                except Exception:
+                    app.logger.exception("Не удалось загрузить счета участка")
 
                 calculation_date = date_value(details["balance_synced_at"]) or datetime.now().date()
                 claim_defaults = {
@@ -1534,6 +1596,8 @@ def create_app():
             issued_claims=issued_claims,
             claim_defaults=claim_defaults,
             claim_missing=claim_missing,
+            invoice_defaults=invoice_defaults,
+            issued_invoices=issued_invoices,
             db_error=db_error,
         )
 
@@ -1654,6 +1718,102 @@ def create_app():
             max_age=0,
         )
 
+
+    @app.post("/admin/plots/<owner_plot_id>/invoices")
+    def plot_create_invoice(owner_plot_id):
+        back = redirect(url_for("plot_detail", owner_plot_id=owner_plot_id))
+        Session = make_session_factory()
+        with Session() as session:
+            owner_plot = session.get(OwnerPlot, owner_plot_id)
+            if owner_plot is None:
+                abort(404)
+            ensure_invoice_table(session)
+            try:
+                period = parse_period(request.form.get("period"))
+                invoice_date = parse_iso_date(
+                    request.form.get("invoice_date"), "дата счёта", default=datetime.now().date()
+                )
+                amount = parse_amount(request.form.get("amount"))
+                number_text = str(request.form.get("number") or "").strip()
+                number = int(number_text) if number_text else next_invoice_number(session)
+                if number <= 0:
+                    raise ValueError("Номер счёта должен быть больше нуля")
+            except ValueError as exc:
+                flash(str(exc), "error")
+                return back
+
+            buyer = str(request.form.get("buyer") or "").strip()
+            if not buyer:
+                flash("Укажите покупателя", "error")
+                return back
+
+            existing = session.scalar(
+                select(Invoice).where(
+                    Invoice.owner_plot_id == owner_plot_id,
+                    Invoice.period == period,
+                )
+            )
+            if existing is not None:
+                flash(
+                    f"Счёт за этот месяц уже выставлен: №{existing.number}. "
+                    "Скачайте его из списка ниже.",
+                    "error",
+                )
+                return back
+            if session.get(Invoice, number) is not None:
+                flash(f"Счёт №{number} уже существует, укажите другой номер", "error")
+                return back
+
+            if amount is None:
+                amount = monthly_accrual_total(session, owner_plot_id, period)
+                if amount <= 0:
+                    flash(
+                        "За этот месяц нет начислений в 1С. Укажите сумму вручную.",
+                        "error",
+                    )
+                    return back
+
+            item_name = str(request.form.get("item_name") or "").strip() or DEFAULT_ITEM_NAME
+            basis = str(request.form.get("basis") or "").strip() or default_basis(
+                item_name, period, owner_plot.plot_number
+            )
+            invoice = Invoice(
+                number=number,
+                owner_plot_id=owner_plot_id,
+                plot_number=owner_plot.plot_number,
+                period=period,
+                invoice_date=invoice_date,
+                buyer=buyer,
+                basis=basis[:500],
+                item_name=item_name[:255],
+                amount=amount,
+                created_at=now_utc_naive(),
+            )
+            session.add(invoice)
+            session.commit()
+
+        return redirect(url_for("invoice_pdf", number=number))
+
+    @app.get("/admin/invoices/<int:number>.pdf")
+    def invoice_pdf(number):
+        Session = make_session_factory()
+        with Session() as session:
+            ensure_invoice_table(session)
+            invoice = session.get(Invoice, number)
+            if invoice is None:
+                abort(404)
+        try:
+            document = render_invoice_pdf(invoice)
+        except ClaimPdfConversionError:
+            app.logger.exception("Не удалось сформировать PDF счёта")
+            flash(f"Счёт №{number} сохранён, но PDF не удалось сформировать", "error")
+            return redirect(url_for("plot_detail", owner_plot_id=invoice.owner_plot_id))
+        return send_file(
+            document,
+            mimetype=PDF_CONTENT_TYPE,
+            as_attachment=True,
+            download_name=invoice_filename(invoice),
+        )
 
     @app.post("/admin/plots/<owner_plot_id>/whatsapp")
     def plot_whatsapp_claim(owner_plot_id):

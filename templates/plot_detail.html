@@ -64,6 +64,77 @@
       </table>
     </section>
 
+    {% if invoice_defaults %}
+      <section class="section" style="margin-bottom: 16px;">
+        <div class="section-head">
+          <h2>Счёт на оплату (юрлицо)</h2>
+          <span class="status">PDF</span>
+        </div>
+        <div class="form-body">
+          <form class="form-grid" method="post" action="{{ url_for('plot_create_invoice', owner_plot_id=details.id) }}">
+            <label class="field">
+              <span>Месяц</span>
+              <input class="input" type="month" name="period" value="{{ invoice_defaults.period }}" required>
+            </label>
+            <label class="field">
+              <span>Номер счёта</span>
+              <input class="input" type="number" name="number" min="1" value="{{ invoice_defaults.number }}" required>
+            </label>
+            <label class="field">
+              <span>Дата счёта</span>
+              <input class="input" type="date" name="invoice_date" value="{{ invoice_defaults.invoice_date }}" required>
+            </label>
+            <label class="field">
+              <span>Сумма</span>
+              <input class="input" type="text" name="amount" inputmode="decimal" placeholder="из начислений 1С за месяц">
+            </label>
+            <label class="field">
+              <span>Наименование</span>
+              <input class="input" type="text" name="item_name" value="{{ invoice_defaults.item_name }}" maxlength="255" required>
+            </label>
+            <label class="field">
+              <span>Основание</span>
+              <input class="input" type="text" name="basis" maxlength="500" placeholder="«Членские взносы за июнь 2026 участок {{ details.plot_number }}»">
+            </label>
+            <label class="field field-wide">
+              <span>Покупатель</span>
+              <textarea class="input" name="buyer" rows="2" required>{{ invoice_defaults.buyer }}</textarea>
+            </label>
+            <div class="field-wide toolbar">
+              <button class="button" type="submit">Выставить и скачать счёт</button>
+              <span class="muted">Если сумму не указать, она берётся из начислений 1С за выбранный месяц. Основание по умолчанию: «наименование за месяц год участок N». Один счёт на месяц.</span>
+            </div>
+          </form>
+        </div>
+        {% if issued_invoices %}
+          <table>
+            <thead>
+              <tr>
+                <th>№</th>
+                <th>Месяц</th>
+                <th>Дата счёта</th>
+                <th>Основание</th>
+                <th class="num">Сумма</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for invoice in issued_invoices %}
+                <tr>
+                  <td>{{ invoice.number }}</td>
+                  <td>{{ invoice.period.strftime("%m.%Y") }}</td>
+                  <td>{{ invoice.invoice_date.strftime("%d.%m.%Y") }}</td>
+                  <td>{{ invoice.basis }}</td>
+                  <td class="num">{{ "%.2f"|format(invoice.amount or 0) }}</td>
+                  <td><a href="{{ url_for('invoice_pdf', number=invoice.number) }}">Скачать PDF</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endif %}
+      </section>
+    {% endif %}
+
     <section class="section" style="margin-bottom: 16px;">
       <div class="section-head">
         <h2>Сообщение в WhatsApp</h2>
