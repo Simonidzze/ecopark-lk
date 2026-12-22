@@ -338,6 +338,19 @@ def parse_max_months(value):
         return "", None
 
 
+def select_debtor_rows(rows, form):
+    """Keep only debtors ticked on the debtors page.
+
+    The page always sends selection=explicit, so a form that lost its ticks
+    (for example, with JavaScript disabled) sends nothing instead of everything.
+    """
+    if form.get("selection") != "explicit":
+        return rows, 0
+    selected_ids = set(form.getlist("owner_id"))
+    selected = [row for row in rows if row.get("owner_id") in selected_ids]
+    return selected, len(rows) - len(selected)
+
+
 def load_debtors_report(min_months_value, max_months_value=None):
     Session = make_session_factory()
     with Session() as session:
@@ -397,6 +410,7 @@ def load_debtors_report(min_months_value, max_months_value=None):
         debtor = debtors_by_owner.setdefault(
             owner_id,
             {
+                "owner_id": owner_id,
                 "owner": row["owner"],
                 "plots": [],
                 "phones": [],
@@ -1741,6 +1755,10 @@ def create_app():
 
         try:
             rows, _stats, _phones = load_debtors_report(min_months_value, max_months_value)
+            rows, excluded_count = select_debtor_rows(rows, request.form)
+            if not rows:
+                flash("Не выбрано ни одного должника", "error")
+                return redirect(url_for("debtors", **redirect_arguments))
             message_template = request.form.get("whatsapp_message", DEFAULT_MESSAGE_TEMPLATE)
             format_whatsapp_message(
                 message_template,
@@ -1781,6 +1799,8 @@ def create_app():
 
         if queued_count:
             text = f"В очередь WhatsApp добавлено документов: {queued_count}"
+            if excluded_count:
+                text += f". Исключено вручную: {excluded_count}"
             if skipped:
                 examples = "; ".join(skipped[:3])
                 suffix = f"; и ещё {len(skipped) - 3}" if len(skipped) > 3 else ""
@@ -1805,6 +1825,10 @@ def create_app():
 
         try:
             rows, _stats, _phones = load_debtors_report(min_months_value, max_months_value)
+            rows, excluded_count = select_debtor_rows(rows, request.form)
+            if not rows:
+                flash("Не выбрано ни одного должника", "error")
+                return redirect(url_for("debtors", **redirect_arguments))
             message_template = (
                 request.form.get("whatsapp_debt_message")
                 or DEFAULT_DEBT_REMINDER_TEMPLATE
@@ -1846,6 +1870,8 @@ def create_app():
 
         if queued_count:
             text = f"В очередь WhatsApp добавлено сообщений: {queued_count}"
+            if excluded_count:
+                text += f". Исключено вручную: {excluded_count}"
             if skipped:
                 examples = "; ".join(skipped[:3])
                 suffix = f"; и ещё {len(skipped) - 3}" if len(skipped) > 3 else ""

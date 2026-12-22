@@ -52,10 +52,11 @@
     </div>
     <div class="form-body">
       <p class="muted" style="margin-top: 0;">
-        Будет создано по одному сообщению на каждого собственника из текущего фильтра.
+        Будет создано по одному сообщению на каждого отмеченного собственника из текущего фильтра.
         Если участков несколько, в сообщение попадёт их список и общая сумма задолженности.
       </p>
-      <form class="form-grid" method="post" action="{{ url_for('debtors_whatsapp_message') }}">
+      <form class="form-grid debtor-selection-form" method="post" action="{{ url_for('debtors_whatsapp_message') }}">
+        <input type="hidden" name="selection" value="explicit">
         <input type="hidden" name="months_from" value="{{ min_months }}">
         <input type="hidden" name="months_to" value="{{ max_months }}">
         <label class="field field-wide">
@@ -65,10 +66,10 @@
         </label>
         <label class="field field-wide" style="display: flex; grid-template-columns: auto 1fr; align-items: center;">
           <input type="checkbox" name="confirm" value="yes" required>
-          <span>Подтверждаю рассылку сообщений по текущему фильтру</span>
+          <span>Подтверждаю рассылку сообщений отмеченным должникам</span>
         </label>
         <div class="field-wide">
-          <button class="button" type="submit">Поставить {{ stats.count }} сообщений в очередь</button>
+          <button class="button" type="submit">Поставить <span data-selected="owners">{{ stats.count }}</span> сообщений в очередь</button>
         </div>
       </form>
     </div>
@@ -81,10 +82,11 @@
     </div>
     <div class="form-body">
       <div class="message error" style="margin-bottom: 14px;">
-        Будет создано до {{ claim_count }} отдельных PDF — по одному на каждый участок из текущего фильтра.
+        Будет создано до <span data-selected="plots">{{ claim_count }}</span> отдельных PDF — по одному на каждый участок отмеченных должников.
         Записи без корректного телефона, адреса или кадастрового номера будут пропущены.
       </div>
-      <form class="form-grid" method="post" action="{{ url_for('debtors_whatsapp') }}">
+      <form class="form-grid debtor-selection-form" method="post" action="{{ url_for('debtors_whatsapp') }}">
+        <input type="hidden" name="selection" value="explicit">
         <input type="hidden" name="months_from" value="{{ min_months }}">
         <input type="hidden" name="months_to" value="{{ max_months }}">
         <label class="field field-wide">
@@ -94,10 +96,10 @@
         </label>
         <label class="field field-wide" style="display: flex; grid-template-columns: auto 1fr; align-items: center;">
           <input type="checkbox" name="confirm" value="yes" required>
-          <span>Подтверждаю постановку претензий по текущему фильтру в очередь</span>
+          <span>Подтверждаю постановку претензий отмеченным должникам в очередь</span>
         </label>
         <div class="field-wide">
-          <button class="button" type="submit">Поставить {{ claim_count }} документов в очередь</button>
+          <button class="button" type="submit">Поставить <span data-selected="plots">{{ claim_count }}</span> документов в очередь</button>
         </div>
       </form>
     </div>
@@ -107,11 +109,12 @@
   <section class="section">
     <div class="section-head">
       <h2>Должники</h2>
-      <span class="muted">Строк: {{ rows|length }}</span>
+      <span class="muted">Строк: {{ rows|length }}; отмечено для рассылки: <span data-selected="owners">{{ rows|length }}</span></span>
     </div>
     <table>
       <thead>
         <tr>
+          <th><input type="checkbox" id="debtor-check-all" checked aria-label="Отметить всех"></th>
           <th>ФИО</th>
           <th>Участки</th>
           <th class="num">Задолженность</th>
@@ -123,7 +126,8 @@
       </thead>
       <tbody>
         {% for row in rows %}
-          <tr>
+          <tr class="debtor-row">
+            <td><input type="checkbox" class="debtor-check" value="{{ row.owner_id }}" data-plots="{{ row.plots|length }}" checked aria-label="Включить в рассылку: {{ row.owner }}"></td>
             <td>{{ row.owner }}</td>
             <td>
               {% for plot in row.plots %}
@@ -138,7 +142,7 @@
           </tr>
         {% else %}
           <tr>
-            <td colspan="7" class="muted">Подходящих должников нет</td>
+            <td colspan="8" class="muted">Подходящих должников нет</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -147,7 +151,56 @@
 {% endblock %}
 
 {% block scripts %}
+  <style>
+    tr.debtor-row.excluded td { opacity: 0.45; }
+  </style>
   <script>
+    const debtorChecks = Array.from(document.querySelectorAll(".debtor-check"));
+    const checkAll = document.getElementById("debtor-check-all");
+
+    function selectedDebtorChecks() {
+      return debtorChecks.filter((check) => check.checked);
+    }
+
+    function updateDebtorSelection() {
+      const selected = selectedDebtorChecks();
+      const plots = selected.reduce((sum, check) => sum + Number(check.dataset.plots || 0), 0);
+      document.querySelectorAll('[data-selected="owners"]').forEach((el) => { el.textContent = selected.length; });
+      document.querySelectorAll('[data-selected="plots"]').forEach((el) => { el.textContent = plots; });
+      debtorChecks.forEach((check) => check.closest("tr")?.classList.toggle("excluded", !check.checked));
+      if (checkAll) {
+        checkAll.checked = selected.length === debtorChecks.length && debtorChecks.length > 0;
+        checkAll.indeterminate = selected.length > 0 && selected.length < debtorChecks.length;
+      }
+    }
+
+    debtorChecks.forEach((check) => check.addEventListener("change", updateDebtorSelection));
+    checkAll?.addEventListener("change", () => {
+      debtorChecks.forEach((check) => { check.checked = checkAll.checked; });
+      updateDebtorSelection();
+    });
+
+    document.querySelectorAll(".debtor-selection-form").forEach((form) => {
+      form.addEventListener("submit", (event) => {
+        form.querySelectorAll('input[name="owner_id"]').forEach((input) => input.remove());
+        const selected = selectedDebtorChecks();
+        if (!selected.length) {
+          event.preventDefault();
+          alert("Не отмечено ни одного должника");
+          return;
+        }
+        selected.forEach((check) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "owner_id";
+          input.value = check.value;
+          form.appendChild(input);
+        });
+      });
+    });
+
+    updateDebtorSelection();
+
     const copyButton = document.getElementById("copy-phones");
     const phonesText = document.getElementById("phones-text");
 

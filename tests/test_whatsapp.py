@@ -246,6 +246,57 @@ class WhatsAppTest(unittest.TestCase):
             [("79990000000", "Иванов Иван Иванович | 42А, 43 | 12 345 руб. 67 коп.")],
         )
 
+    def debtor_report_for_selection(self):
+        def debtor(owner_id, owner, plot_number, owner_plot_id, phone):
+            return {
+                "owner_id": owner_id,
+                "owner": owner,
+                "plots": [{"plot_number": plot_number, "account": "", "owner_plot_id": owner_plot_id}],
+                "phones": [phone],
+                "total_debt": Decimal("1000"),
+                "monthly_accrual": Decimal("100"),
+                "debt_months": Decimal("10"),
+                "last_payment_date": None,
+                "last_payment_amount": Decimal("0"),
+            }
+
+        rows = [
+            debtor("owner-1", "Иванов", "42А", "owner-plot-1", "8 (999) 000-00-00"),
+            debtor("owner-2", "Петров", "43", "owner-plot-2", "8 (999) 000-00-01"),
+        ]
+        return rows, {"count": 2, "total_debt": Decimal("2000")}, []
+
+    def post_debt_message(self, data):
+        with patch("ecopark_sync.web.make_session_factory", return_value=self.Session), patch(
+            "ecopark_sync.web.load_debtors_report", return_value=self.debtor_report_for_selection()
+        ):
+            return create_app().test_client().post(
+                "/admin/debtors/whatsapp-message",
+                data={
+                    "months_from": "3",
+                    "confirm": "yes",
+                    "whatsapp_debt_message": "{owner}",
+                    **data,
+                },
+            )
+
+    def test_debt_message_route_skips_unticked_debtors(self):
+        response = self.post_debt_message({"selection": "explicit", "owner_id": ["owner-2"]})
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/whatsapp", response.headers["Location"])
+        with self.Session() as session:
+            queued = session.scalars(select(WhatsAppMessage)).all()
+            self.assertEqual([message.owner_name for message in queued], ["Петров"])
+
+    def test_debt_message_route_queues_nothing_when_no_debtor_is_ticked(self):
+        response = self.post_debt_message({"selection": "explicit"})
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/debtors", response.headers["Location"])
+        with self.Session() as session:
+            self.assertEqual(session.scalars(select(WhatsAppMessage)).all(), [])
+
     def test_bulk_route_uses_current_filter_rows(self):
         report = ([{
             "owner": "Иванов Иван Иванович",
